@@ -1,0 +1,10 @@
+{
+  "id": "jot-memos",
+  "name": "Jot Memos",
+  "version": "1.0.0",
+  "minAppVersion": "1.5.0",
+  "description": "Quick-capture global inspiration memos in Obsidian: #tags, pin, archive, search, wikilinks, task checkboxes, and shareable image cards. Stored as plain Markdown.",
+  "author": "rockdork",
+  "authorUrl": "https://github.com/rockdork",
+  "isDesktopOnly": true
+}

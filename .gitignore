@@ -1,0 +1,11 @@
+# Dependencies and build output
+node_modules/
+dist/
+.env
+
+# Temporary area: test vaults, screenshots, drafts (safe to delete)
+.tmp/
+
+*.db
+.DS_Store
+*.log
