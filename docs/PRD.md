@@ -74,7 +74,7 @@ archived: true
 - 视图刷新：语言切换调用 `refreshCommandLabels()` 与 `MemosView.rebuildUi()`，不重启 Obsidian。
 - 状态互斥：`MemosView._activeEdit` 与 `_startingEdit` 保证单卡编辑；关闭/重建视图时清理弹层与全局监听。
 - 命令 ID：`jot-memos:open-memos-panel`、`jot-memos:quick-memo`、`jot-memos:search-memos`；快捷键展示动态读取 `${manifest.id}:*`。
-- 视觉：只用 Obsidian CSS 变量，适配明暗主题；无外部字体与图片资源。
+- 样式隔离：类名统一 `.gm-` 前缀；只使用 Obsidian CSS 变量，适配明暗主题；无外部字体与图片资源（分享图 canvas 模板固定色板除外）。
 
 ## 5. 变更日志
 
