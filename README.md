@@ -56,7 +56,7 @@ Turn any memo into a clean image card for social posts or chat:
 
 ## Installation
 
-Jot Memos is preparing its community-plugin release. Until it appears in the Obsidian community plugin directory, use one of these methods:
+Jot Memos is published on GitHub; community plugin directory submission is pending. Until it appears in the Obsidian community plugin directory, use one of these methods:
 
 ### Manual install
 
