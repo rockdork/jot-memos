@@ -1,7 +1,7 @@
 {
   "id": "jot-memos",
   "name": "Jot Memos",
-  "version": "1.0.1",
+  "version": "1.1.0",
   "minAppVersion": "1.5.0",
   "description": "Quick-capture global inspiration memos with #tags, pin, archive, search, wikilinks, task checkboxes, and shareable image cards. Stored as plain Markdown.",
   "author": "rockdork",
