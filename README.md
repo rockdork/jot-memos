@@ -28,12 +28,13 @@ Obsidian is great for long-form notes, but a fleeting idea shouldn't need a file
 
 ### 🗂️ A calm, global memo stream
 
-- **Tags**: use standard Markdown `#tags`; filter with one click from the horizontally scrollable tag bar.
+- **Tags**: use standard Markdown `#tags`; filter with one click from the horizontally scrollable tag bar. The arrow at the end of the tag bar stays visible and opens tag management: rename a tag across all memos, or remove it from memo bodies while keeping the memos.
 - **Pin**: keep important memos at the top.
 - **Archive**: one icon toggles the archive; restore anytime, with no visual clutter in the main stream.
 - **Search**: a permanent search icon sits next to the archive icon; filter by keyword across active or archived memos.
 - **Long memos**: cards collapse by default (or show full text by default — your choice). Hover an expandable card to see **Expand**; when expanded, a floating **Collapse** button stays at the bottom-left of the panel.
-- **Edit in place**: double-click any card — including its time row — to edit. Only one card can be edited at a time. `Enter` saves, `Shift+Enter` adds a line, `Esc` cancels.
+- **Card actions**: hover a card for Pin, Archive, and a **More** menu that holds Edit, Open in main editor, Share, and Delete. The menu opens on hover or click.
+- **Edit in place**: double-click any card — including its time row — or use **More → Edit** to edit. Only one card can be edited at a time. `Enter` saves, `Shift+Enter` adds a line, `Esc` cancels.
 - **Delete safely**: deletion always asks for confirmation; the message reflects your Obsidian file deletion setting (system trash, vault `.trash`, or permanent delete).
 
 ### 🔗 Wikilinks & tasks
@@ -45,7 +46,7 @@ Obsidian is great for long-form notes, but a fleeting idea shouldn't need a file
 
 Turn any memo into a clean image card for social posts or chat:
 
-- Single-layer preview card with four templates: **Paper**, **Warm Paper**, **Ink Dark**, **Mint Note**.
+- Single-layer preview card with four templates: **Paper**, **Warm Paper**, **Ink Dark**, **Mint Note**; pick the default template in Settings.
 - **Copy image** to clipboard or **Save image** as PNG.
 - Note: wikilinks and task checkboxes are rendered as plain text in shared images.
 
@@ -82,9 +83,9 @@ If you use the [BRAT](https://github.com/TfTHacker/obsidian42-brat) plugin, add 
 | Search memos | Command `Search memos`, or the search icon in the panel header |
 | Save a memo | `Enter` in the capture box; `Shift+Enter` for a new line |
 | Format text | Toolbar icons above the input: tag, bold, bullet list, numbered list, task, wikilink |
-| Filter by tag | Click a tag chip; click `All` to clear |
-| Pin / archive / share / delete | Hover a card → action icons; archive and restore via the header archive icon |
-| Edit a memo | Double-click the card (content or time row); `Enter` saves, `Esc` cancels |
+| Filter by tag | Click a tag chip; click `All` to clear; open the tag-bar arrow to rename or delete a tag |
+| Pin / archive / share / delete | Hover a card → Pin, Archive, and the **More** menu; switch archives with the header archive icon |
+| Edit a memo | Double-click the card (content or time row), or **More → Edit**; `Enter` saves, `Esc` cancels |
 | Expand / collapse long memo | Hover the card → **Expand**; floating **Collapse** at the bottom-left |
 | Open a linked note | Click a rendered `[[wikilink]]` |
 | Toggle a task | Click the checkbox on the card |
@@ -114,6 +115,7 @@ Open **Settings → Community plugins → Jot Memos**, or use the panel's **⋯ 
 | Interface language | Auto (follow Obsidian), 简体中文, or English |
 | Memo folder | Click to pick a vault folder; defaults to `小记` in the vault root. Existing memos are not migrated when changed |
 | Default card display | Collapsed by default, or Full text by default (synced with the panel menu) |
+| Default share template | Paper / Warm Paper / Ink Dark / Mint Note (switching in the share dialog also remembers it) |
 | Shortcuts | View shortcut list; jump to Obsidian Hotkeys settings |
 | About & feedback | Version, GitHub repository, issue tracker |
 

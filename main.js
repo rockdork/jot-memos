@@ -63,6 +63,7 @@ const DEFAULT_SETTINGS = {
   defaultFullText: false,
   shareTemplate: "paper",
   captureDraft: "",
+  quickDraft: "",
   language: "auto",
 };
 
@@ -111,6 +112,97 @@ function extractMemoTags(body) {
     tags.add(t);
   }
   return Array.from(tags);
+}
+
+function cleanTagName(raw) {
+  return String(raw || "").replace(/[，。,.!?！？；;：:、）)】\]]+$/g, "");
+}
+
+function rewriteMemoTag(body, oldTag, newTag) {
+  const src = String(body || "");
+  const hasNew = !!newTag && extractMemoTags(src).includes(newTag);
+  const marker = "\u0000";
+  let changed = false;
+  let out = src.replace(/\[\[[^\[\]\n]+\]\]|#([^\s#]+)/g, (raw, name) => {
+    if (name == null) return raw;
+    const clean = cleanTagName(name);
+    if (!clean || /^\d+$/.test(clean) || clean !== oldTag) return raw;
+    changed = true;
+    const trail = raw.slice(1 + clean.length);
+    if (!newTag || hasNew) return marker + trail;
+    return "#" + newTag + trail;
+  });
+  if (!changed) return src;
+  if (!newTag || hasNew) {
+    out = out
+      .split("\n")
+      .map((line) => {
+        if (line.indexOf(marker) < 0) return line;
+        line = line.replace(/[ \t]*\u0000[ \t]*/g, (match, offset, str) => {
+          const before = str[offset - 1] || "";
+          const after = str[offset + match.length] || "";
+          const hasBefore = !!before && !/[ \t]/.test(before);
+          const afterIsWord = !!after && !/[ \t，。,.!?！？；;：:、）)】\]]/.test(after);
+          return hasBefore && afterIsWord ? " " : "";
+        });
+        return line.replace(/[ \t]+$/, "");
+      })
+      .join("\n");
+  }
+  return out;
+}
+
+function measureCaretInInput(input, pos) {
+  const rect = input.getBoundingClientRect();
+  const cs = window.getComputedStyle(input);
+  const mirror = document.createElement("div");
+  for (const prop of [
+    "fontFamily", "fontSize", "fontWeight", "fontStyle", "lineHeight", "letterSpacing", "textAlign",
+    "paddingTop", "paddingRight", "paddingBottom", "paddingLeft",
+    "borderTopWidth", "borderRightWidth", "borderBottomWidth", "borderLeftWidth",
+    "boxSizing", "textTransform", "wordSpacing",
+  ]) {
+    mirror.style[prop] = cs[prop];
+  }
+  mirror.style.position = "fixed";
+  mirror.style.visibility = "hidden";
+  mirror.style.pointerEvents = "none";
+  mirror.style.left = rect.left + "px";
+  mirror.style.top = rect.top + "px";
+  mirror.style.width = rect.width + "px";
+  mirror.style.height = "auto";
+  mirror.style.whiteSpace = "pre-wrap";
+  mirror.style.overflowWrap = "break-word";
+  mirror.style.wordBreak = "break-word";
+  const value = input.value || "";
+  const at = pos != null ? pos : input.selectionStart != null ? input.selectionStart : value.length;
+  mirror.textContent = value.slice(0, at);
+  const marker = document.createElement("span");
+  marker.textContent = "\u200b";
+  mirror.appendChild(marker);
+  document.body.appendChild(mirror);
+  const mr = marker.getBoundingClientRect();
+  const top = mr.top - rect.top;
+  const height = Math.max(mr.height, parseFloat(cs.lineHeight) || 18);
+  mirror.remove();
+  return { top, bottom: top + height };
+}
+
+function ensureCaretVisible(input) {
+  if (!input) return;
+  const value = input.value || "";
+  // 输入框先变成 auto 再收回 max-height 会把 scrollTop 清零：按光标位置重新滚到可见区
+  if (input.scrollHeight <= input.clientHeight + 1) {
+    if (input.scrollTop !== 0) input.scrollTop = 0;
+    return;
+  }
+  const pos = input.selectionStart != null ? input.selectionStart : value.length;
+  const caret = measureCaretInInput(input, pos);
+  let st = input.scrollTop;
+  const viewH = input.clientHeight;
+  if (caret.top < st) st = Math.max(0, caret.top - 4);
+  else if (caret.bottom > st + viewH) st = caret.bottom - viewH + 4;
+  if (st !== input.scrollTop) input.scrollTop = st;
 }
 
 function memoSlug(text) {
@@ -546,6 +638,88 @@ class MemoConfirmModal extends Modal {
   }
 }
 
+/* ------------------------------------------------------------------ 标签编辑弹窗 */
+
+class MemoTagRenameModal extends Modal {
+  constructor(app, oldTag, onSubmit) {
+    super(app);
+    this.oldTag = oldTag;
+    this.onSubmit = onSubmit;
+  }
+
+  onOpen() {
+    const { contentEl } = this;
+    this.modalEl.addClass("gm-confirm-modal", "gm-tag-edit-modal");
+    contentEl.addClass("gm-confirm-content");
+    contentEl.createEl("h3", { cls: "gm-confirm-title", text: t("编辑标签", "Edit tag") });
+    contentEl.createDiv({
+      cls: "gm-confirm-desc",
+      text: t("修改后，所有用到这个标签的小记都会同步更新。", "All memos using this tag will be updated."),
+    });
+    const wrap = contentEl.createDiv({ cls: "gm-tag-edit-wrap" });
+    wrap.createSpan({ cls: "gm-tag-edit-hash", text: "#" });
+    const input = wrap.createEl("input", {
+      cls: "gm-tag-edit-input",
+      attr: { type: "text", "aria-label": t("标签名", "Tag name"), autocomplete: "off", spellcheck: "false" },
+    });
+    input.value = this.oldTag;
+    const errEl = contentEl.createDiv({ cls: "gm-tag-edit-error" });
+    const btns = contentEl.createDiv({ cls: "gm-confirm-btns" });
+    const cancelBtn = btns.createEl("button", { text: t("取消", "Cancel"), attr: { type: "button" } });
+    const okBtn = btns.createEl("button", { cls: "mod-cta", text: t("保存", "Save"), attr: { type: "button" } });
+    cancelBtn.addEventListener("click", () => this.close());
+    let saving = false;
+    const submit = () => {
+      if (saving) return;
+      const nextTag = input.value.trim().replace(/^#+/, "");
+      if (!nextTag) {
+        errEl.setText(t("请输入标签名", "Enter a tag name"));
+        input.focus();
+        return;
+      }
+      if (/[\s#]/.test(nextTag)) {
+        errEl.setText(t("标签名不能包含空格或 #", "Tag name cannot contain spaces or #"));
+        input.focus();
+        return;
+      }
+      if (/^\d+$/.test(nextTag)) {
+        errEl.setText(t("标签名不能只有数字", "Tag name cannot be numbers only"));
+        input.focus();
+        return;
+      }
+      if (nextTag === this.oldTag) {
+        this.close();
+        return;
+      }
+      saving = true;
+      okBtn.disabled = true;
+      const cb = this.onSubmit;
+      this.close();
+      if (typeof cb === "function") cb(nextTag);
+    };
+    okBtn.addEventListener("click", submit);
+    input.addEventListener("keydown", (evt) => {
+      if (evt.key === "Enter") {
+        evt.preventDefault();
+        submit();
+      }
+      evt.stopPropagation();
+    });
+    window.setTimeout(() => {
+      try {
+        input.focus();
+        input.select();
+      } catch (e) {
+        /* 忽略 */
+      }
+    }, 0);
+  }
+
+  onClose() {
+    this.contentEl.empty();
+  }
+}
+
 /* ------------------------------------------------------------------ 分享弹窗 */
 
 class MemoShareModal extends Modal {
@@ -729,6 +903,8 @@ class MemosView extends ItemView {
     this._editingCard = false;
     this.searchOpen = false;
     this.searchQuery = "";
+    this._cardMenu = null;
+    this._cardMenuAnchor = null;
   }
 
   getViewType() {
@@ -758,7 +934,7 @@ class MemosView extends ItemView {
     const actions = header.createDiv({ cls: "gm-actions" });
     this.searchBtn = actions.createEl("button", {
       cls: "gm-icon-btn",
-      attr: { type: "button", "aria-label": t("搜索小记", "Search memos") },
+      attr: { type: "button", "aria-label": t("搜索小记", "Search memos"), "data-tip": t("搜索小记", "Search memos") },
     });
     setIcon(this.searchBtn, "search");
     this.searchBtn.addEventListener("click", (evt) => {
@@ -769,7 +945,7 @@ class MemosView extends ItemView {
     });
     this.archiveBtn = actions.createEl("button", {
       cls: "gm-icon-btn",
-      attr: { type: "button", "aria-label": t("查看归档", "View archive") },
+      attr: { type: "button", "aria-label": t("查看归档", "View archive"), "data-tip": t("查看归档", "View archive") },
     });
     this.archiveIconEl = this.archiveBtn.createSpan({ cls: "gm-action-icon" });
     setIcon(this.archiveIconEl, "archive");
@@ -848,6 +1024,8 @@ class MemosView extends ItemView {
     this.saveBtn.addEventListener("click", () => this.submitMemo());
     this.captureInput.addEventListener("input", () => {
       this.autoGrow();
+      ensureCaretVisible(this.captureInput);
+      if (this.captureBackdrop) this.captureBackdrop.scrollTop = this.captureInput.scrollTop;
       this.updateSaveBtn();
       this.plugin.setDraft(this.captureInput.value);
     });
@@ -861,7 +1039,17 @@ class MemosView extends ItemView {
     if (this.plugin.settings.captureDraft) {
       this.captureInput.value = this.plugin.settings.captureDraft;
       this.autoGrow();
-      if (this.captureBackdrop) this.renderEditorHighlight(this.captureInput, this.captureBackdrop);
+      const len = this.captureInput.value.length;
+      try {
+        this.captureInput.setSelectionRange(len, len);
+      } catch (e) {
+        /* 忽略 */
+      }
+      ensureCaretVisible(this.captureInput);
+      if (this.captureBackdrop) {
+        this.renderEditorHighlight(this.captureInput, this.captureBackdrop);
+        this.captureBackdrop.scrollTop = this.captureInput.scrollTop;
+      }
     }
     this.updateSaveBtn();
 
@@ -949,6 +1137,7 @@ class MemosView extends ItemView {
         /* 忽略 */
       }
     }
+    this.closeCardMenu();
     if (this.outsideHandler) {
       document.removeEventListener("mousedown", this.outsideHandler);
       this.outsideHandler = null;
@@ -981,6 +1170,7 @@ class MemosView extends ItemView {
   }
 
   onClose() {
+    this.closeCardMenu();
     if (this.outsideHandler) document.removeEventListener("mousedown", this.outsideHandler);
     if (this.tagMenuEl) {
       this.tagMenuEl.remove();
@@ -1008,7 +1198,7 @@ class MemosView extends ItemView {
   addIconBtn(parent, icon, label, onClick) {
     const btn = parent.createEl("button", {
       cls: "gm-icon-btn clickable-icon",
-      attr: { "aria-label": label, type: "button" },
+      attr: { "aria-label": label, type: "button", "data-tip": label },
     });
     setIcon(btn, icon);
     btn.addEventListener("click", (evt) => {
@@ -1036,6 +1226,7 @@ class MemosView extends ItemView {
     if (evt) evt.stopPropagation();
     if (!this.moreMenuEl) return;
     this.closeTagMenu();
+    this.closeCardMenu();
     this.moreMenuEl.classList.toggle("is-open");
   }
 
@@ -1046,19 +1237,21 @@ class MemosView extends ItemView {
   openTagMenu() {
     if (!this.tagMenuEl) return;
     this.closeMoreMenu();
+    this.closeCardMenu();
     const el = this.tagMenuEl;
     el.empty();
     const entries = Array.from((this._tagCounts || new Map()).entries()).sort(
       (a, b) => b[1] - a[1] || a[0].localeCompare(b[0])
     );
     for (const [tag, count] of entries) {
-      const item = el.createEl("button", {
-        cls: "gm-tag-menu-item" + (this.activeTag === tag ? " is-active" : ""),
-        attr: { type: "button" },
+      const row = el.createDiv({ cls: "gm-tag-row" + (this.activeTag === tag ? " is-active" : "") });
+      const main = row.createEl("button", {
+        cls: "gm-tag-row-label",
+        attr: { type: "button", "aria-label": t("筛选标签 #" + tag, "Filter by #" + tag) },
       });
-      item.createSpan({ cls: "gm-tag-menu-label", text: "#" + tag });
-      item.createSpan({ cls: "gm-tag-menu-count", text: String(count) });
-      item.addEventListener("click", (evt) => {
+      main.createSpan({ cls: "gm-tag-row-name", text: "#" + tag });
+      main.createSpan({ cls: "gm-tag-row-count", text: String(count) });
+      main.addEventListener("click", (evt) => {
         evt.preventDefault();
         evt.stopPropagation();
         this.activeTag = tag;
@@ -1066,18 +1259,106 @@ class MemosView extends ItemView {
         this._revealActiveTag = true;
         this.render();
       });
+      const editBtn = row.createEl("button", {
+        cls: "gm-tag-row-btn",
+        attr: { type: "button", "aria-label": t("编辑标签", "Edit tag"), "data-tip": t("编辑标签", "Edit tag") },
+      });
+      setIcon(editBtn, "pencil");
+      editBtn.addEventListener("click", (evt) => {
+        evt.preventDefault();
+        evt.stopPropagation();
+        this.closeTagMenu();
+        this.openTagRename(tag);
+      });
+      const delBtn = row.createEl("button", {
+        cls: "gm-tag-row-btn is-danger",
+        attr: { type: "button", "aria-label": t("删除标签", "Delete tag"), "data-tip": t("删除标签", "Delete tag") },
+      });
+      setIcon(delBtn, "trash-2");
+      delBtn.addEventListener("click", (evt) => {
+        evt.preventDefault();
+        evt.stopPropagation();
+        this.closeTagMenu();
+        this.confirmDeleteTag(tag);
+      });
     }
     el.classList.add("is-open");
     const btn = this.tagMoreBtnEl;
     if (btn) {
       const rect = btn.getBoundingClientRect();
-      const width = 220;
+      const width = 224;
+      const maxH = Math.min(280, window.innerHeight - 16);
       el.style.width = width + "px";
-      el.style.left = Math.max(8, Math.min(rect.right - width, window.innerWidth - width - 8)) + "px";
-      const maxH = Math.min(260, window.innerHeight - 16);
       el.style.maxHeight = maxH + "px";
-      el.style.top = Math.min(rect.bottom + 4, window.innerHeight - maxH - 8) + "px";
+      el.style.left = Math.max(8, Math.min(rect.right - width, window.innerWidth - width - 8)) + "px";
+      const height = Math.min(el.scrollHeight, maxH);
+      let top = rect.bottom + 6;
+      if (top + height > window.innerHeight - 8) top = Math.max(8, rect.top - height - 6);
+      el.style.top = top + "px";
     }
+  }
+
+  openTagRename(oldTag) {
+    new MemoTagRenameModal(this.app, oldTag, async (nextTag) => {
+      const res = await this.renameTag(oldTag, nextTag);
+      if (res.failed > 0) {
+        new Notice(t("部分小记保存失败，请重试", "Some memos failed to save. Please try again."));
+      } else if (res.count > 0) {
+        new Notice(t("已重命名标签 #" + oldTag + " → #" + nextTag, "Renamed #" + oldTag + " → #" + nextTag));
+      }
+    }).open();
+  }
+
+  confirmDeleteTag(tag) {
+    const total = (this.memos || []).filter((m) => m && extractMemoTags(m.body).includes(tag)).length;
+    new MemoConfirmModal(this.app, {
+      title: t("删除标签 #" + tag + "？", "Delete #" + tag + "?"),
+      message: t(
+        "会从 " + total + " 条小记的正文中移除这个标签，小记本身会保留。",
+        "This removes the tag from " + total + " memo(s); the memos themselves stay."
+      ),
+      confirmText: t("删除标签", "Delete tag"),
+      onConfirm: async () => {
+        const res = await this.removeTag(tag);
+        if (res.failed > 0) {
+          new Notice(t("部分小记保存失败，请重试", "Some memos failed to save. Please try again."));
+        } else if (res.count > 0) {
+          new Notice(t("已删除标签 #" + tag, "Deleted tag #" + tag));
+        }
+      },
+    }).open();
+  }
+
+  async renameTag(oldTag, newTag) {
+    const affected = (this.memos || []).filter((m) => m && extractMemoTags(m.body).includes(oldTag));
+    let count = 0;
+    let failed = 0;
+    for (const memo of affected) {
+      const nextBody = rewriteMemoTag(memo.body, oldTag, newTag);
+      if (nextBody === memo.body) continue;
+      const ok = await this.plugin.updateMemoBody(memo, nextBody);
+      if (ok) count++;
+      else failed++;
+    }
+    if (this.activeTag === oldTag) this.activeTag = newTag;
+    await this.refresh();
+    return { count, failed };
+  }
+
+  async removeTag(tag) {
+    const affected = (this.memos || []).filter((m) => m && extractMemoTags(m.body).includes(tag));
+    let count = 0;
+    let failed = 0;
+    for (const memo of affected) {
+      const nextBody = rewriteMemoTag(memo.body, tag, null);
+      if (nextBody === memo.body) continue;
+      const ok = await this.plugin.updateMemoBody(memo, nextBody);
+      if (ok) count++;
+      else failed++;
+    }
+    if (this.activeTag === tag) this.activeTag = null;
+    await this.refresh();
+    return { count, failed };
   }
 
   toggleTagMenu() {
@@ -1108,6 +1389,7 @@ class MemosView extends ItemView {
     if (!this.searchBarEl || !this.searchInput) return;
     this.closeMoreMenu();
     this.closeTagMenu();
+    this.closeCardMenu();
     this.searchOpen = true;
     this.searchBarEl.style.display = "";
     if (this.searchBtn) this.searchBtn.classList.add("is-active");
@@ -1136,8 +1418,12 @@ class MemosView extends ItemView {
     this.captureInput.value = val;
     if (persist !== false) this.plugin.setDraft(val);
     this.autoGrow();
+    ensureCaretVisible(this.captureInput);
     this.updateSaveBtn();
-    if (this.captureBackdrop) this.renderEditorHighlight(this.captureInput, this.captureBackdrop);
+    if (this.captureBackdrop) {
+      this.renderEditorHighlight(this.captureInput, this.captureBackdrop);
+      this.captureBackdrop.scrollTop = this.captureInput.scrollTop;
+    }
   }
 
   autoGrow() {
@@ -1375,9 +1661,12 @@ class MemosView extends ItemView {
     for (const [icon, label, kind] of defs) {
       const btn = bar.createEl("button", {
         cls: "gm-format-btn",
-        attr: { type: "button", "aria-label": label, title: label },
+        attr: { type: "button", "aria-label": label, "data-tip": label },
       });
       setIcon(btn, icon);
+      btn.addEventListener("mousedown", (evt) => {
+        evt.preventDefault();
+      });
       btn.addEventListener("click", (evt) => {
         evt.preventDefault();
         evt.stopPropagation();
@@ -1475,6 +1764,12 @@ class MemosView extends ItemView {
       const nl = val.indexOf("\n", end);
       const lineEnd = nl === -1 ? val.length : nl;
       const block = val.slice(lineStart, lineEnd);
+      if (!block.trim()) {
+        const ins = kind === "ul" ? "- " : "1. ";
+        const caret = lineStart + ins.length;
+        commitRange(lineStart, lineEnd, ins, caret, caret);
+        return;
+      }
       const lines = block.split("\n");
       const nonEmpty = lines.filter((l) => l.trim());
       if (kind === "ul") {
@@ -2000,6 +2295,7 @@ class MemosView extends ItemView {
   }
 
   render() {
+    this.closeCardMenu();
     const prevTagScrollLeft = this.tagScrollEl ? this.tagScrollEl.scrollLeft : 0;
     const all = this.memos || [];
     const pool = all.filter((m) => !!m.archived === this.showArchived);
@@ -2043,7 +2339,9 @@ class MemosView extends ItemView {
     const visibleCount = this.activeTag || tokens.length ? sorted.length : pool.length;
     this.countEl.setText(t(visibleCount + " 条", visibleCount === 1 ? "1 memo" : visibleCount + " memos"));
     this.archiveBtn.classList.toggle("is-active", this.showArchived);
-    this.archiveBtn.setAttr("aria-label", this.showArchived ? t("返回小记", "Back to memos") : t("查看归档", "View archive"));
+    const archiveLabel = this.showArchived ? t("返回小记", "Back to memos") : t("查看归档", "View archive");
+    this.archiveBtn.setAttr("aria-label", archiveLabel);
+    this.archiveBtn.setAttr("data-tip", archiveLabel);
     setIcon(this.archiveIconEl, this.showArchived ? "arrow-left" : "archive");
     this.captureEl.style.display = this.showArchived ? "none" : "";
 
@@ -2062,8 +2360,8 @@ class MemosView extends ItemView {
         this.makeTagChip(scroll, "#" + tag, tag, this.activeTag === tag, count);
       }
       const moreBtn = this.tagBarEl.createEl("button", {
-        cls: "gm-tag-more is-hidden",
-        attr: { type: "button", "aria-label": t("全部标签", "All tags"), title: t("全部标签", "All tags") },
+        cls: "gm-tag-more",
+        attr: { type: "button", "aria-label": t("全部标签", "All tags"), "data-tip": t("全部标签", "All tags") },
       });
       setIcon(moreBtn, "chevron-down");
       moreBtn.addEventListener("click", (evt) => {
@@ -2078,7 +2376,6 @@ class MemosView extends ItemView {
         if (!this.tagScrollEl) return;
         const overflowing = this.tagScrollEl.scrollWidth > this.tagScrollEl.clientWidth + 1;
         this.tagBarEl.classList.toggle("has-overflow", overflowing);
-        moreBtn.classList.toggle("is-hidden", !overflowing);
       };
       scroll.addEventListener(
         "wheel",
@@ -2287,12 +2584,17 @@ class MemosView extends ItemView {
     }
 
     const actions = foot.createDiv({ cls: "gm-card-actions" });
-
     if (!this.showArchived) {
-      this.addCardBtn(actions, m.pinned ? "pin-off" : "pin", m.pinned ? t("取消置顶", "Unpin") : t("置顶", "Pin"), m.pinned, async () => {
-        await this.plugin.toggleMemoPin(m);
-        await this.refresh();
-      });
+      this.addCardBtn(
+        actions,
+        m.pinned ? "pin-off" : "pin",
+        m.pinned ? t("取消置顶", "Unpin") : t("置顶", "Pin"),
+        m.pinned,
+        async () => {
+          await this.plugin.toggleMemoPin(m);
+          await this.refresh();
+        }
+      );
     }
     this.addCardBtn(
       actions,
@@ -2304,22 +2606,152 @@ class MemosView extends ItemView {
         await this.refresh();
       }
     );
-    this.addCardBtn(actions, "pencil-line", t("在主编辑区打开", "Open in main editor"), false, () => {
-      this.plugin.openNoteInMain(m.file);
-    });
-    this.addCardBtn(actions, "share-2", t("分享为图片", "Share as image"), false, () => {
-      this.openShareMemo(m);
-    });
-    this.addCardBtn(
+    const moreBtn = this.addCardBtn(
       actions,
-      "trash-2",
-      t("删除", "Delete"),
+      "more-horizontal",
+      t("更多操作", "More actions"),
       false,
-      () => {
-        this.confirmDeleteMemo(m);
-      },
-      "is-danger"
+      () => this.toggleCardMenu(m, moreBtn)
     );
+    moreBtn.classList.add("gm-card-more");
+    let hoverOpenTimer = null;
+    const cancelHoverOpen = () => {
+      if (hoverOpenTimer) {
+        clearTimeout(hoverOpenTimer);
+        hoverOpenTimer = null;
+      }
+    };
+    moreBtn.addEventListener("mouseenter", () => {
+      if (this._cardMenu && this._cardMenuAnchor === moreBtn) return;
+      cancelHoverOpen();
+      hoverOpenTimer = setTimeout(() => {
+        hoverOpenTimer = null;
+        if (this._cardMenu && this._cardMenuAnchor === moreBtn) return;
+        this.openCardMenu(m, moreBtn, true);
+      }, 110);
+    });
+    moreBtn.addEventListener("mouseleave", cancelHoverOpen);
+  }
+
+  toggleCardMenu(memo, anchor) {
+    if (this._cardMenu && this._cardMenuAnchor === anchor) {
+      if (this._cardMenu.openedByHover) {
+        this._cardMenu.openedByHover = false;
+        return;
+      }
+      this.closeCardMenu();
+      return;
+    }
+    this.openCardMenu(memo, anchor, false);
+  }
+
+  openCardMenu(memo, anchor, fromHover) {
+    if (this._cardMenu && this._cardMenuAnchor === anchor) {
+      if (!fromHover) this._cardMenu.openedByHover = false;
+      return;
+    }
+    this.closeCardMenu();
+    this.closeMoreMenu();
+    this.closeTagMenu();
+    const menu = document.body.createDiv({ cls: "gm-more-menu gm-card-menu is-open" });
+    const addItem = (icon, label, fn, extraCls) => {
+      const item = this.makeMoreItem(menu, icon, label, () => {
+        this.closeCardMenu();
+        fn();
+      });
+      if (extraCls) item.classList.add(extraCls);
+      return item;
+    };
+    addItem("pencil", t("编辑", "Edit"), () => {
+      const card = this.findCardEl(memo.path);
+      if (!card || card.classList.contains("is-editing")) return;
+      const bodyEl = card.querySelector(".gm-card-text");
+      const footEl = card.querySelector(".gm-card-foot");
+      if (bodyEl && footEl) this.startEditCard(card, memo, bodyEl, footEl);
+    });
+    addItem("pencil-line", t("在主编辑区打开", "Open in main editor"), () => {
+      this.plugin.openNoteInMain(memo.file);
+    });
+    addItem("share-2", t("分享", "Share"), () => {
+      this.openShareMemo(memo);
+    });
+    menu.createDiv({ cls: "gm-more-sep" });
+    addItem("trash-2", t("删除", "Delete"), () => this.confirmDeleteMemo(memo), "is-danger");
+
+    const rect = anchor.getBoundingClientRect();
+    const mr = menu.getBoundingClientRect();
+    let left = Math.min(rect.right - mr.width, window.innerWidth - 8);
+    left = Math.max(8, left);
+    let top = rect.bottom + 6;
+    if (top + mr.height > window.innerHeight - 8) top = Math.max(8, rect.top - mr.height - 6);
+    menu.style.left = left + "px";
+    menu.style.top = top + "px";
+
+    const onDown = (evt) => {
+      if (menu.contains(evt.target) || anchor.contains(evt.target)) return;
+      this.closeCardMenu();
+    };
+    const onKey = (evt) => {
+      if (evt.key === "Escape") this.closeCardMenu();
+    };
+    const onScroll = () => this.closeCardMenu();
+    let hoverTimer = null;
+    const cancelHoverClose = () => {
+      if (hoverTimer) {
+        clearTimeout(hoverTimer);
+        hoverTimer = null;
+      }
+    };
+    const scheduleHoverClose = () => {
+      cancelHoverClose();
+      hoverTimer = setTimeout(() => {
+        hoverTimer = null;
+        if (menu.matches(":hover") || anchor.matches(":hover")) return;
+        this.closeCardMenu();
+      }, 220);
+    };
+    anchor.addEventListener("mouseleave", scheduleHoverClose);
+    anchor.addEventListener("mouseenter", cancelHoverClose);
+    menu.addEventListener("mouseleave", scheduleHoverClose);
+    menu.addEventListener("mouseenter", cancelHoverClose);
+    document.addEventListener("mousedown", onDown, true);
+    window.addEventListener("keydown", onKey, true);
+    window.addEventListener("resize", onScroll);
+    window.addEventListener("scroll", onScroll, true);
+    anchor.classList.add("is-open");
+    anchor.setAttribute("aria-expanded", "true");
+    this._cardMenu = {
+      menu,
+      anchor,
+      onDown,
+      onKey,
+      onScroll,
+      scheduleHoverClose,
+      cancelHoverClose,
+      openedByHover: !!fromHover,
+    };
+    this._cardMenuAnchor = anchor;
+  }
+
+  closeCardMenu() {
+    if (!this._cardMenu) return;
+    const { menu, anchor, onDown, onKey, onScroll, scheduleHoverClose, cancelHoverClose } = this._cardMenu;
+    cancelHoverClose();
+    anchor.removeEventListener("mouseleave", scheduleHoverClose);
+    anchor.removeEventListener("mouseenter", cancelHoverClose);
+    menu.removeEventListener("mouseleave", scheduleHoverClose);
+    menu.removeEventListener("mouseenter", cancelHoverClose);
+    document.removeEventListener("mousedown", onDown, true);
+    window.removeEventListener("keydown", onKey, true);
+    window.removeEventListener("resize", onScroll);
+    window.removeEventListener("scroll", onScroll, true);
+    menu.remove();
+    if (this._cardMenuAnchor) {
+      this._cardMenuAnchor.classList.remove("is-open");
+      this._cardMenuAnchor.removeAttribute("aria-expanded");
+    }
+    this._cardMenu = null;
+    this._cardMenuAnchor = null;
   }
 
   confirmDeleteMemo(memo) {
@@ -2392,6 +2824,8 @@ class MemosView extends ItemView {
     const grow = () => {
       input.style.height = "auto";
       input.style.height = Math.min(Math.max(input.scrollHeight || 46, 46), 260) + "px";
+      ensureCaretVisible(input);
+      if (backdrop) backdrop.scrollTop = input.scrollTop;
     };
     grow();
 
@@ -2494,12 +2928,14 @@ class MemosView extends ItemView {
     } catch (e) {
       /* 忽略 */
     }
+    ensureCaretVisible(input);
+    if (backdrop) backdrop.scrollTop = input.scrollTop;
   }
 
   addCardBtn(parent, icon, label, active, onClick, extraCls) {
     const btn = parent.createEl("button", {
       cls: "gm-card-btn clickable-icon" + (active ? " is-active" : "") + (extraCls ? " " + extraCls : ""),
-      attr: { "aria-label": label, type: "button" },
+      attr: { "aria-label": label, type: "button", "data-tip": label },
     });
     setIcon(btn, icon);
     btn.addEventListener("click", (evt) => {
@@ -2520,16 +2956,20 @@ class MemosView extends ItemView {
       const trailing = rawTag.length - 1 - clean.length;
       const start = m.index;
       if (start > last) el.appendChild(document.createTextNode(src.slice(last, start)));
-      const tagText = src.slice(start, start + 1 + clean.length);
-      const span = el.createSpan({ cls: "gm-inline-tag", text: tagText });
-      span.addEventListener("click", (evt) => {
-        evt.preventDefault();
-        evt.stopPropagation();
-        this.activeTag = clean;
-        this.render();
-      });
-      if (trailing > 0) {
-        el.appendChild(document.createTextNode(src.slice(start + 1 + clean.length, start + rawTag.length)));
+      if (clean && !/^\d+$/.test(clean)) {
+        const tagText = src.slice(start, start + 1 + clean.length);
+        const span = el.createSpan({ cls: "gm-inline-tag", text: tagText });
+        span.addEventListener("click", (evt) => {
+          evt.preventDefault();
+          evt.stopPropagation();
+          this.activeTag = clean;
+          this.render();
+        });
+        if (trailing > 0) {
+          el.appendChild(document.createTextNode(src.slice(start + 1 + clean.length, start + rawTag.length)));
+        }
+      } else {
+        el.appendChild(document.createTextNode(rawTag));
       }
       last = start + rawTag.length;
     }
@@ -2613,6 +3053,8 @@ class MemosView extends ItemView {
         const row = el.createDiv({
           cls: "gm-md-line gm-md-task-item" + (checked ? " is-checked" : ""),
         });
+        const taskIndent = Math.min(5, Math.floor((task[1] || "").replace(/\t/g, "  ").length / 2));
+        if (taskIndent) row.style.paddingLeft = taskIndent * 16 + "px";
         const box = row.createEl("button", {
           cls: "gm-md-task-box" + (checked ? " is-checked" : ""),
           attr: {
@@ -2645,10 +3087,14 @@ class MemosView extends ItemView {
       const ul = line.match(/^(\s*)[-*+]\s+(.*)$/);
       const ol = line.match(/^(\s*)(\d+)\.\s+(.*)$/);
       if (ul || ol) {
-        const row = el.createDiv({ cls: "gm-md-line gm-md-list-item" });
+        const kind = ul ? "gm-md-ul-item" : "gm-md-ol-item";
+        const indentText = (ul ? ul[1] : ol[1]) || "";
+        const level = Math.min(5, Math.floor(indentText.replace(/\t/g, "  ").length / 2));
+        const row = el.createDiv({ cls: "gm-md-line gm-md-list-item " + kind });
+        if (level) row.style.paddingLeft = level * 16 + "px";
         const marker = row.createSpan({
           cls: "gm-md-marker",
-          text: ul ? "•" : ol[2] + ".",
+          text: ul ? "" : ol[2] + ".",
         });
         const content = row.createDiv({ cls: "gm-md-li-content" });
         this.renderInlineMd(content, ul ? ul[2] : ol[3], memo);
@@ -2716,18 +3162,21 @@ class MemoQuickCaptureModal extends Modal {
       this.saveBtn.setAttr("aria-label", has ? t("记下", "Save") : t("记下（先输入内容）", "Save (write something first)"));
     };
 
-    const draft = this.plugin.settings.captureDraft || "";
+    const draft = this.plugin.settings.quickDraft || "";
     if (draft) {
       this.input.value = draft;
       host.renderEditorHighlight(this.input, this.backdrop);
     }
     autoGrow();
+    ensureCaretVisible(this.input);
     updateSaveBtn();
 
     this.input.addEventListener("input", () => {
       autoGrow();
+      ensureCaretVisible(this.input);
+      if (this.backdrop) this.backdrop.scrollTop = this.input.scrollTop;
       updateSaveBtn();
-      this.plugin.setDraft(this.input.value);
+      this.plugin.setQuickDraft(this.input.value);
     });
     this.input.addEventListener("keydown", (evt) => {
       if (host.handleEditorShortcut(evt, this.input)) return;
@@ -2744,6 +3193,8 @@ class MemoQuickCaptureModal extends Modal {
           this.input.focus();
           const len = this.input.value.length;
           this.input.setSelectionRange(len, len);
+          ensureCaretVisible(this.input);
+          if (this.backdrop) this.backdrop.scrollTop = this.input.scrollTop;
         }
       } catch (e) {
         /* 忽略 */
@@ -2760,11 +3211,8 @@ class MemoQuickCaptureModal extends Modal {
     this._saving = false;
     if (!ok) return;
 
-    this.plugin.clearDraft();
+    this.plugin.clearQuickDraft();
     const view = this.plugin.memosView;
-    if (view && view.captureInput && (view.captureInput.value || "").trim() === text) {
-      view.setCaptureValue("", false);
-    }
     if (view) await view.refresh();
     this.close();
   }
@@ -2778,11 +3226,6 @@ class MemoQuickCaptureModal extends Modal {
       }
     }
     this._cleanups = [];
-    const view = this.plugin.memosView;
-    const draft = this.plugin.settings.captureDraft || "";
-    if (view && view.captureInput && (view.captureInput.value || "") !== draft) {
-      view.setCaptureValue(draft, false);
-    }
     this.input = null;
     this.backdrop = null;
     this.saveBtn = null;
@@ -2910,6 +3353,11 @@ class GlobalMemosPlugin extends Plugin {
       this._draftTimer = 0;
       this.saveSettings();
     }
+    if (this._quickDraftTimer) {
+      clearTimeout(this._quickDraftTimer);
+      this._quickDraftTimer = 0;
+      this.saveSettings();
+    }
   }
 
   async loadSettings() {
@@ -2921,6 +3369,9 @@ class GlobalMemosPlugin extends Plugin {
     }
     if (!["auto", "zh", "en"].includes(this.settings.language)) {
       this.settings.language = DEFAULT_SETTINGS.language;
+    }
+    if (!SHARE_TEMPLATES.some((tpl) => tpl.id === this.settings.shareTemplate)) {
+      this.settings.shareTemplate = DEFAULT_SETTINGS.shareTemplate;
     }
     applyUiLanguage(this.settings.language);
   }
@@ -2955,6 +3406,26 @@ class GlobalMemosPlugin extends Plugin {
       this._draftTimer = 0;
     }
     this.settings.captureDraft = "";
+    this.saveSettings();
+  }
+
+  setQuickDraft(text) {
+    const val = text || "";
+    if ((this.settings.quickDraft || "") === val) return;
+    this.settings.quickDraft = val;
+    if (this._quickDraftTimer) clearTimeout(this._quickDraftTimer);
+    this._quickDraftTimer = window.setTimeout(() => {
+      this._quickDraftTimer = 0;
+      this.saveSettings();
+    }, 300);
+  }
+
+  clearQuickDraft() {
+    if (this._quickDraftTimer) {
+      clearTimeout(this._quickDraftTimer);
+      this._quickDraftTimer = 0;
+    }
+    this.settings.quickDraft = "";
     this.saveSettings();
   }
 
@@ -3484,7 +3955,7 @@ class MemosSettingTab extends PluginSettingTab {
 
     new Setting(containerEl)
       .setName(t("默认展示方式", "Default card display"))
-      .setDesc(t("与面板右上角菜单同步。", "Synced with the panel menu."))
+      .setDesc(t("打开小记时，卡片默认收起或展开全文。", "Whether cards start collapsed or expanded."))
       .addDropdown((dropdown) => {
         dropdown.addOption("collapse", t("默认收起", "Collapsed by default"));
         dropdown.addOption("full", t("默认全文", "Full text by default"));
@@ -3497,6 +3968,22 @@ class MemosSettingTab extends PluginSettingTab {
           } else {
             await this.plugin.saveSettings();
           }
+        });
+      });
+
+    new Setting(containerEl)
+      .setName(t("默认分享模板", "Default share template"))
+      .setDesc(t("分享时默认使用的样式。", "Default style when sharing."))
+      .addDropdown((dropdown) => {
+        for (const tpl of SHARE_TEMPLATES) {
+          dropdown.addOption(tpl.id, shareTemplateName(tpl));
+        }
+        dropdown.setValue(this.plugin.settings.shareTemplate || "paper");
+        dropdown.onChange(async (value) => {
+          this.plugin.settings.shareTemplate = SHARE_TEMPLATES.some((tpl) => tpl.id === value)
+            ? value
+            : DEFAULT_SETTINGS.shareTemplate;
+          await this.plugin.saveSettings();
         });
       });
 

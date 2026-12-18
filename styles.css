@@ -227,6 +227,97 @@ button.gm-action-pill.is-active {
   display: inline-flex;
 }
 
+/* 卡片「更多操作」菜单 */
+.gm-more-menu.gm-card-menu {
+  position: fixed;
+  top: auto;
+  right: auto;
+  z-index: 10002;
+  min-width: 156px;
+  animation: gm-menu-in 0.12s ease-out;
+}
+
+.gm-card-menu button.gm-more-item.is-danger,
+.gm-card-menu button.gm-more-item.is-danger .gm-more-item-icon {
+  color: var(--text-error);
+}
+
+.gm-card-menu button.gm-more-item.is-danger:hover {
+  background: color-mix(in srgb, var(--text-error) 14%, transparent);
+}
+
+.gm-card-btn.is-open {
+  background: var(--background-modifier-hover);
+  color: var(--text-normal);
+}
+
+/* 三点菜单悬浮展开时，隐藏按钮自身的「更多操作」气泡，避免盖住菜单 */
+.gm-card-more.is-open::after {
+  opacity: 0 !important;
+  transition: none;
+}
+
+@keyframes gm-menu-in {
+  from {
+    opacity: 0;
+    transform: translateY(-3px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+/* 图标按钮悬浮气泡提示 */
+[data-tip] {
+  position: relative;
+}
+
+[data-tip]::after {
+  content: attr(data-tip);
+  position: absolute;
+  left: 50%;
+  top: calc(100% + 6px);
+  transform: translate(-50%, -2px);
+  padding: 4px 7px;
+  border-radius: 6px;
+  background: var(--background-primary);
+  border: 1px solid var(--background-modifier-border);
+  color: var(--text-normal);
+  font-family: var(--font-interface);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1.3;
+  letter-spacing: 0;
+  white-space: nowrap;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.18);
+  opacity: 0;
+  pointer-events: none;
+  z-index: 10003;
+  transition: opacity 0.12s ease, transform 0.12s ease;
+}
+
+[data-tip]:hover::after,
+[data-tip]:focus-visible::after {
+  opacity: 1;
+  transform: translate(-50%, 0);
+  transition-delay: 0.18s;
+}
+
+.gm-card-actions [data-tip]::after,
+.gm-format-bar [data-tip]::after {
+  top: auto;
+  bottom: calc(100% + 6px);
+  transform: translate(-50%, 2px);
+}
+
+.gm-card-actions [data-tip]:hover::after,
+.gm-card-actions [data-tip]:focus-visible::after,
+.gm-format-bar [data-tip]:hover::after,
+.gm-format-bar [data-tip]:focus-visible::after {
+  transform: translate(-50%, 0);
+}
+
 /* 速记卡片 */
 .gm-capture {
   flex: 0 0 auto;
@@ -375,10 +466,6 @@ button.gm-action-pill.is-active {
   color: var(--text-normal);
 }
 
-.gm-view button.gm-tag-more.is-hidden {
-  display: none;
-}
-
 .gm-tag-more svg {
   width: 14px;
   height: 14px;
@@ -389,47 +476,60 @@ button.gm-action-pill.is-active {
   z-index: 10001;
   display: none;
   flex-direction: column;
-  gap: 1px;
-  padding: 4px;
+  gap: 2px;
+  padding: 6px;
   overflow-y: auto;
   background: var(--background-primary);
-  border: 1px solid color-mix(in srgb, var(--background-modifier-border) 75%, transparent);
-  border-radius: 10px;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18);
+  border: 1px solid color-mix(in srgb, var(--background-modifier-border) 80%, transparent);
+  border-radius: 12px;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.05), 0 10px 28px rgba(0, 0, 0, 0.14);
 }
 
 .gm-tag-menu.is-open {
   display: flex;
+  animation: gm-menu-in 0.12s ease-out;
 }
 
-.gm-tag-menu-item {
+.gm-tag-row {
   flex: 0 0 auto;
   display: flex;
   align-items: center;
-  gap: 8px;
-  width: 100%;
-  height: 30px;
-  padding: 0 8px;
+  gap: 2px;
+  border-radius: 8px;
+  transition: background 0.12s ease;
+}
+
+.gm-tag-row:hover {
+  background: var(--background-modifier-hover);
+}
+
+.gm-tag-row.is-active {
+  background: color-mix(in srgb, var(--interactive-accent) 12%, transparent);
+}
+
+.gm-tag-row-label {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 6px 0 8px;
   border: none !important;
   box-shadow: none !important;
-  border-radius: 6px;
   background: transparent !important;
   color: var(--text-normal);
-  font-size: 12px;
+  font-size: 13px;
+  font-weight: 400;
   text-align: left;
   cursor: pointer;
 }
 
-.gm-tag-menu-item:hover {
-  background: var(--background-modifier-hover) !important;
-}
-
-.gm-tag-menu-item.is-active {
-  background: color-mix(in srgb, var(--interactive-accent) 13%, transparent) !important;
+.gm-tag-row.is-active .gm-tag-row-label {
   color: var(--text-accent);
 }
 
-.gm-tag-menu-label {
+.gm-tag-row-name {
   flex: 1 1 auto;
   min-width: 0;
   overflow: hidden;
@@ -437,10 +537,47 @@ button.gm-action-pill.is-active {
   white-space: nowrap;
 }
 
-.gm-tag-menu-count {
+.gm-tag-row-count {
   flex: 0 0 auto;
-  font-size: 10.5px;
+  font-size: 11px;
   color: var(--text-faint);
+}
+
+.gm-tag-row-btn {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: none !important;
+  box-shadow: none !important;
+  border-radius: 6px;
+  background: transparent !important;
+  color: var(--text-muted);
+  cursor: pointer;
+  opacity: 0.55;
+  transition: background 0.12s ease, color 0.12s ease, opacity 0.12s ease;
+}
+
+.gm-tag-row:hover .gm-tag-row-btn {
+  opacity: 1;
+}
+
+.gm-tag-row-btn:hover {
+  background: var(--background-modifier-hover) !important;
+  color: var(--text-normal);
+}
+
+.gm-tag-row-btn.is-danger:hover {
+  background: color-mix(in srgb, var(--text-error) 12%, transparent) !important;
+  color: var(--text-error);
+}
+
+.gm-tag-row-btn svg {
+  width: 14px;
+  height: 14px;
 }
 
 .gm-tag-chip {
@@ -928,6 +1065,62 @@ button.gm-tag-chip.is-active {
   filter: brightness(1.08);
 }
 
+.modal.gm-confirm-modal .gm-confirm-btns button.mod-cta {
+  background: var(--interactive-accent);
+  color: var(--text-on-accent);
+  border: none;
+}
+
+.modal.gm-confirm-modal .gm-confirm-btns button.mod-cta:hover {
+  background: var(--interactive-accent-hover);
+}
+
+.gm-tag-edit-wrap {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 38px;
+  margin: 2px 0 4px;
+  padding: 0 10px;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: 10px;
+  background: var(--background-secondary);
+  transition: border-color 0.12s ease, box-shadow 0.12s ease;
+}
+
+.gm-tag-edit-wrap:focus-within {
+  border-color: var(--interactive-accent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--interactive-accent) 15%, transparent);
+}
+
+.gm-tag-edit-hash {
+  flex: 0 0 auto;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--text-muted);
+}
+
+input.gm-tag-edit-input,
+input.gm-tag-edit-input:focus {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 100%;
+  padding: 0 !important;
+  border: none !important;
+  box-shadow: none !important;
+  background: transparent !important;
+  color: var(--text-normal);
+  font-size: 13.5px;
+  outline: none;
+}
+
+.gm-tag-edit-error {
+  min-height: 16px;
+  margin-bottom: 6px;
+  font-size: 11.5px;
+  color: var(--text-error);
+}
+
 /* ------------------------------------------------------------------ 搜索条 */
 .gm-searchbar {
   flex: 0 0 auto;
@@ -1356,14 +1549,37 @@ input.gm-folder-input {
 .gm-card-text .gm-md-list-item {
   display: flex;
   align-items: flex-start;
-  gap: 4px;
+  gap: 6px;
 }
 
 .gm-card-text .gm-md-marker {
   flex: 0 0 auto;
-  min-width: 13px;
   color: var(--text-muted);
   user-select: none;
+  line-height: 1.62;
+}
+
+.gm-card-text .gm-md-ul-item .gm-md-marker {
+  width: 10px;
+  height: 1.62em;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.gm-card-text .gm-md-ul-item .gm-md-marker::before {
+  content: "";
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: currentColor;
+  opacity: 0.72;
+}
+
+.gm-card-text .gm-md-ol-item .gm-md-marker {
+  min-width: 18px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
 }
 
 .gm-card-text .gm-md-li-content {
@@ -1509,8 +1725,8 @@ input.gm-folder-input {
 }
 
 .gm-editor-list-mark {
-  color: var(--text-accent);
-  opacity: 0.88;
+  color: var(--text-muted);
+  opacity: 1;
 }
 
 .gm-editor-task-mark {
