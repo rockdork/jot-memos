@@ -1,21 +1,8 @@
-> 🔴 **本仓只是工作区的一部分——公共内容在上一层 `~/Projects/`，不在这里。**
->
-> **每次对话开始，先读 `~/Projects/AGENTS.md`（工作区红线）。** 其余按场景往上找：
->
-> | 我正在做 | 去上层 `~/Projects/` 找 |
-> |---|---|
-> | commit / push / 发版 / 双推 | `infra/remotes.md` + `scripts/publish.sh` |
-> | 部署 / nginx / systemd / 换服务器 | `infra/server.md`（另见 `AGENTS.md` 部署红线） |
-> | 建仓 / token / SSH key / 远端地址 | `infra/remotes.md` |
-> | 新建项目 / 接入新仓 / 换机器 | `AGENTS.md` §九 |
-> | 拿不准某个做法是否被禁止 | `AGENTS.md` |
-> | 跨产品规划 / 动到别处 | `docs/` |
-> | 做插件 / 插件命名·版本·发版 / 插件通用规范 | `docs/plugin-standard.md` |
+> 🔴 **本仓是一个本地多项目工作区的一部分**——工作区级约束、公共脚本与基础设施记录只存在于维护者本机，不入任何仓库。若你在该工作区中工作，开工前先读工作区根目录的 `AGENTS.md`；不在该工作区时按本文件与 README 工作即可。
 
 # AGENTS.md · jot-memos（Jot Memos）
 
 > Obsidian 全局灵感小记插件。产品规格见 [docs/PRD.md](docs/PRD.md)，使用说明见 [README.zh.md](README.zh.md)。
-> 通用插件规则见 `~/Projects/docs/plugin-standard.md`，本文件只写本仓专属约束。
 
 ## 约束
 
