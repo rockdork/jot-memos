@@ -28,7 +28,7 @@ Obsidian is great for long-form notes, but a fleeting idea shouldn't need a file
 
 ### 🗂️ A calm, global memo stream
 
-- **Tags**: use standard Markdown `#tags`; filter with one click from the horizontally scrollable tag bar. The arrow at the end of the tag bar stays visible and opens tag management: rename a tag across all memos, or remove it from memo bodies while keeping the memos.
+- **Tags**: use standard Markdown `#tags`, including Obsidian nested tags such as `#reading/cognitive-science`. Both parent and child tags appear in the tag bar; selecting a parent also filters all of its child tags. The arrow at the end of the tag bar stays visible and opens tag management: rename a tag across all memos (including its child tags), or remove it and its child tags from memo bodies while keeping the memos.
 - **Pin**: keep important memos at the top.
 - **Archive**: one icon toggles the archive; restore anytime, with no visual clutter in the main stream.
 - **Search**: a permanent search icon sits next to the archive icon; filter by keyword across active or archived memos.

@@ -118,22 +118,55 @@ function cleanTagName(raw) {
   return String(raw || "").replace(/[，。,.!?！？；;：:、）)】\]]+$/g, "");
 }
 
+function tagHasPrefix(tag, prefix) {
+  return !!prefix && (tag === prefix || tag.startsWith(prefix + "/"));
+}
+
+function tagAncestors(tag) {
+  const parts = String(tag || "").split("/");
+  const out = [];
+  for (let i = 1; i < parts.length; i++) {
+    const anc = parts.slice(0, i).join("/");
+    if (anc) out.push(anc);
+  }
+  return out;
+}
+
+function memoMatchesTag(memo, tag) {
+  return !!tag && !!memo && (memo.tags || []).some((t) => tagHasPrefix(t, tag));
+}
+
+function collectTagCounts(memos) {
+  const counts = new Map();
+  for (const m of memos || []) {
+    if (!m) continue;
+    const names = new Set();
+    for (const t of m.tags || []) {
+      names.add(t);
+      for (const anc of tagAncestors(t)) names.add(anc);
+    }
+    for (const name of names) counts.set(name, (counts.get(name) || 0) + 1);
+  }
+  return counts;
+}
+
 function rewriteMemoTag(body, oldTag, newTag) {
   const src = String(body || "");
-  const hasNew = !!newTag && extractMemoTags(src).includes(newTag);
+  const keepTags = new Set(extractMemoTags(src).filter((t) => !tagHasPrefix(t, oldTag)));
   const marker = "\u0000";
   let changed = false;
   let out = src.replace(/\[\[[^\[\]\n]+\]\]|#([^\s#]+)/g, (raw, name) => {
     if (name == null) return raw;
     const clean = cleanTagName(name);
-    if (!clean || /^\d+$/.test(clean) || clean !== oldTag) return raw;
+    if (!clean || /^\d+$/.test(clean) || !tagHasPrefix(clean, oldTag)) return raw;
     changed = true;
     const trail = raw.slice(1 + clean.length);
-    if (!newTag || hasNew) return marker + trail;
-    return "#" + newTag + trail;
+    const next = newTag ? newTag + clean.slice(oldTag.length) : "";
+    if (!next || keepTags.has(next)) return marker + trail;
+    return "#" + next + trail;
   });
   if (!changed) return src;
-  if (!newTag || hasNew) {
+  if (out.indexOf(marker) >= 0) {
     out = out
       .split("\n")
       .map((line) => {
@@ -654,7 +687,10 @@ class MemoTagRenameModal extends Modal {
     contentEl.createEl("h3", { cls: "gm-confirm-title", text: t("编辑标签", "Edit tag") });
     contentEl.createDiv({
       cls: "gm-confirm-desc",
-      text: t("修改后，所有用到这个标签的小记都会同步更新。", "All memos using this tag will be updated."),
+      text: t(
+        "修改后，所有用到这个标签（及其子标签）的小记都会同步更新。",
+        "All memos using this tag or its child tags will be updated."
+      ),
     });
     const wrap = contentEl.createDiv({ cls: "gm-tag-edit-wrap" });
     wrap.createSpan({ cls: "gm-tag-edit-hash", text: "#" });
@@ -1310,13 +1346,29 @@ class MemosView extends ItemView {
   }
 
   confirmDeleteTag(tag) {
-    const total = (this.memos || []).filter((m) => m && extractMemoTags(m.body).includes(tag)).length;
+    const affected = new Set();
+    const childTags = new Set();
+    for (const m of this.memos || []) {
+      if (!m) continue;
+      for (const t of extractMemoTags(m.body)) {
+        if (!tagHasPrefix(t, tag)) continue;
+        affected.add(m);
+        if (t !== tag) childTags.add(t);
+      }
+    }
+    const total = affected.size;
+    const hasChildren = childTags.size > 0;
     new MemoConfirmModal(this.app, {
       title: t("删除标签 #" + tag + "？", "Delete #" + tag + "?"),
-      message: t(
-        "会从 " + total + " 条小记的正文中移除这个标签，小记本身会保留。",
-        "This removes the tag from " + total + " memo(s); the memos themselves stay."
-      ),
+      message: hasChildren
+        ? t(
+            "会从 " + total + " 条小记的正文中移除 #" + tag + " 及其 " + childTags.size + " 个子标签，小记本身会保留。",
+            "This removes #" + tag + " and its " + childTags.size + " child tag(s) from " + total + " memo(s); the memos themselves stay."
+          )
+        : t(
+            "会从 " + total + " 条小记的正文中移除这个标签，小记本身会保留。",
+            "This removes the tag from " + total + " memo(s); the memos themselves stay."
+          ),
       confirmText: t("删除标签", "Delete tag"),
       onConfirm: async () => {
         const res = await this.removeTag(tag);
@@ -1330,7 +1382,7 @@ class MemosView extends ItemView {
   }
 
   async renameTag(oldTag, newTag) {
-    const affected = (this.memos || []).filter((m) => m && extractMemoTags(m.body).includes(oldTag));
+    const affected = (this.memos || []).filter((m) => memoMatchesTag(m, oldTag));
     let count = 0;
     let failed = 0;
     for (const memo of affected) {
@@ -1340,13 +1392,15 @@ class MemosView extends ItemView {
       if (ok) count++;
       else failed++;
     }
-    if (this.activeTag === oldTag) this.activeTag = newTag;
+    if (this.activeTag && tagHasPrefix(this.activeTag, oldTag)) {
+      this.activeTag = newTag + this.activeTag.slice(oldTag.length);
+    }
     await this.refresh();
     return { count, failed };
   }
 
   async removeTag(tag) {
-    const affected = (this.memos || []).filter((m) => m && extractMemoTags(m.body).includes(tag));
+    const affected = (this.memos || []).filter((m) => memoMatchesTag(m, tag));
     let count = 0;
     let failed = 0;
     for (const memo of affected) {
@@ -1356,7 +1410,7 @@ class MemosView extends ItemView {
       if (ok) count++;
       else failed++;
     }
-    if (this.activeTag === tag) this.activeTag = null;
+    if (this.activeTag && tagHasPrefix(this.activeTag, tag)) this.activeTag = null;
     await this.refresh();
     return { count, failed };
   }
@@ -1803,17 +1857,18 @@ class MemosView extends ItemView {
 
   getKnownTags() {
     const counts = new Map();
+    const addTag = (raw) => {
+      const t = String(raw || "").replace(/^#/, "");
+      if (!t) return;
+      for (const name of [t, ...tagAncestors(t)]) counts.set(name, (counts.get(name) || 0) + 1);
+    };
     for (const m of this.memos || []) {
-      for (const t of m.tags || []) counts.set(t, (counts.get(t) || 0) + 1);
+      for (const t of m.tags || []) addTag(t);
     }
     const cache = this.app.metadataCache;
     if (cache && typeof cache.getTags === "function") {
       const vaultTags = cache.getTags() || {};
-      for (const raw of Object.keys(vaultTags)) {
-        const t = String(raw).replace(/^#/, "");
-        if (!t) continue;
-        counts.set(t, (counts.get(t) || 0) + 1);
-      }
+      for (const raw of Object.keys(vaultTags)) addTag(raw);
     }
     return Array.from(counts.keys()).sort(
       (a, b) => (counts.get(b) - counts.get(a)) || a.localeCompare(b, "zh")
@@ -2302,13 +2357,10 @@ class MemosView extends ItemView {
     const query = (this.searchQuery || "").trim().toLowerCase();
     const tokens = query ? query.split(/\s+/).filter((tok) => tok && tok !== "#") : [];
 
-    // 标签统计
-    const tagCounts = new Map();
-    for (const m of pool) {
-      for (const t of m.tags) tagCounts.set(t, (tagCounts.get(t) || 0) + 1);
-    }
+    // 标签统计（含从嵌套标签派生的父标签，按小记去重）
+    const tagCounts = collectTagCounts(pool);
     if (this.activeTag && !tagCounts.has(this.activeTag)) this.activeTag = null;
-    let filtered = this.activeTag ? pool.filter((m) => m.tags.includes(this.activeTag)) : pool;
+    let filtered = this.activeTag ? pool.filter((m) => memoMatchesTag(m, this.activeTag)) : pool;
     if (tokens.length) {
       filtered = filtered.filter((m) => {
         const body = (m.body || "").toLowerCase();
@@ -2316,7 +2368,7 @@ class MemosView extends ItemView {
         return tokens.every((tok) => {
           if (tok.startsWith("#")) {
             const t = tok.slice(1);
-            return !!t && tags.includes(t);
+            return !!t && tags.some((tag) => tagHasPrefix(tag, t));
           }
           return body.includes(tok) || tags.some((t) => t.includes(tok));
         });
