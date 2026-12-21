@@ -1,6 +1,6 @@
 {
   "name": "jot-memos",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "private": true,
   "description": "Jot Memos — quick-capture inspiration memos for Obsidian, stored as plain Markdown.",
   "main": "main.js",
