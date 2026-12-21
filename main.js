@@ -4054,29 +4054,28 @@ class MemosSettingTab extends PluginSettingTab {
         btn.onClick(() => this.plugin.openHotkeySettings());
       });
 
-    containerEl.createEl("h3", {
-      text: t("关于与反馈", "About & feedback"),
-      cls: "gm-settings-heading",
-    });
-
-    new Setting(containerEl)
-      .setName(t("版本", "Version"))
-      .setDesc(`${this.plugin.manifest.version} · ${t("作者", "Author")} rockdork`);
-
-    new Setting(containerEl)
-      .setName("GitHub")
-      .setDesc(REPO_URL)
-      .addButton((btn) => {
-        btn.setButtonText(t("打开仓库", "Open repository"));
-        btn.onClick(() => window.open(REPO_URL, "_blank", "noopener,noreferrer"));
-      });
+    const openExternal = (url) => {
+      try {
+        window.open(url, "_blank", "noopener,noreferrer");
+      } catch (e) {
+        new Notice(t("无法打开链接", "Unable to open link"));
+      }
+    };
 
     new Setting(containerEl)
       .setName(t("问题反馈", "Feedback"))
-      .setDesc(t("遇到问题或有建议，欢迎提交 Issue。", "Found a bug or have an idea? Open an issue."))
+      .setDesc(t("遇到问题或有优化建议，请在 GitHub 提交 Issue。", "Found a bug or have a suggestion? Open an issue on GitHub."))
       .addButton((btn) => {
-        btn.setButtonText(t("提交反馈", "Send feedback"));
-        btn.onClick(() => window.open(`${REPO_URL}/issues`, "_blank", "noopener,noreferrer"));
+        btn.setButtonText(t("提交反馈", "Submit feedback"));
+        btn.onClick(() => openExternal(`${REPO_URL}/issues`));
+      });
+
+    new Setting(containerEl)
+      .setName(t("关于", "About"))
+      .setDesc(`v${this.plugin.manifest.version} · rockdork`)
+      .addButton((btn) => {
+        btn.setButtonText(t("GitHub 仓库", "GitHub repository"));
+        btn.onClick(() => openExternal(REPO_URL));
       });
   }
 }
