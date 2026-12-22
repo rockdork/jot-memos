@@ -1100,17 +1100,21 @@ button.gm-tag-chip.is-active {
   color: var(--text-muted);
 }
 
-input.gm-tag-edit-input,
-input.gm-tag-edit-input:focus {
+/* 选择器需压过主题/片段里的 `.modal input[type="text"]`，否则会套上第二层边框与底色 */
+.gm-tag-edit-wrap input.gm-tag-edit-input[type="text"],
+.gm-tag-edit-wrap input.gm-tag-edit-input[type="text"]:focus {
   flex: 1 1 auto;
   min-width: 0;
+  width: auto;
   height: 100%;
   padding: 0 !important;
   border: none !important;
+  border-radius: 0 !important;
   box-shadow: none !important;
   background: transparent !important;
-  color: var(--text-normal);
-  font-size: 13.5px;
+  background-color: transparent !important;
+  color: var(--text-normal) !important;
+  font-size: 13.5px !important;
   outline: none;
 }
 
@@ -1400,24 +1404,6 @@ input.gm-search-input::placeholder {
 
 .modal.gm-shortcuts-modal .gm-shortcuts-btn:hover {
   background: var(--interactive-accent-hover);
-}
-
-.gm-settings-heading {
-  margin: 24px 0 8px;
-  font-size: 14px;
-  font-weight: 600;
-  color: var(--text-normal);
-}
-
-.gm-settings-shortcuts {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  margin-bottom: 12px;
-  padding: 10px 14px;
-  border: 1px solid color-mix(in srgb, var(--background-modifier-border) 70%, transparent);
-  border-radius: 10px;
-  background: var(--background-secondary);
 }
 
 /* ------------------------------------------------------------------ 设置页：文件夹选择 */
@@ -1883,4 +1869,12 @@ input.gm-folder-input {
 
 .modal.gm-share-modal .gm-share-btn.mod-accent:hover {
   background: var(--interactive-accent-hover);
+}
+
+/* ---------- 设置中心：分组 ---------- */
+/* 常规块无小标题；支持块的小标题使用更小、更轻的字重（统一设计规范） */
+.setting-group.gm-settings-group .setting-item-heading .setting-item-name {
+  font-size: var(--font-ui-smaller);
+  font-weight: 500;
+  color: var(--text-muted);
 }

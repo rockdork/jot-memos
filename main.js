@@ -696,7 +696,7 @@ class MemoTagRenameModal extends Modal {
     wrap.createSpan({ cls: "gm-tag-edit-hash", text: "#" });
     const input = wrap.createEl("input", {
       cls: "gm-tag-edit-input",
-      attr: { type: "text", "aria-label": t("标签名", "Tag name"), autocomplete: "off", spellcheck: "false" },
+      attr: { type: "text", autocomplete: "off", spellcheck: "false" },
     });
     input.value = this.oldTag;
     const errEl = contentEl.createDiv({ cls: "gm-tag-edit-error" });
@@ -969,7 +969,7 @@ class MemosView extends ItemView {
 
     const actions = header.createDiv({ cls: "gm-actions" });
     this.searchBtn = actions.createEl("button", {
-      cls: "gm-icon-btn",
+      cls: "gm-icon-btn clickable-icon",
       attr: { type: "button", "aria-label": t("搜索小记", "Search memos"), "data-tip": t("搜索小记", "Search memos") },
     });
     setIcon(this.searchBtn, "search");
@@ -980,7 +980,7 @@ class MemosView extends ItemView {
       else this.openSearch();
     });
     this.archiveBtn = actions.createEl("button", {
-      cls: "gm-icon-btn",
+      cls: "gm-icon-btn clickable-icon",
       attr: { type: "button", "aria-label": t("查看归档", "View archive"), "data-tip": t("查看归档", "View archive") },
     });
     this.archiveIconEl = this.archiveBtn.createSpan({ cls: "gm-action-icon" });
@@ -2855,7 +2855,7 @@ class MemosView extends ItemView {
     const inputWrap = editor.createDiv({ cls: "gm-editor-wrap" });
     const input = inputWrap.createEl("textarea", {
       cls: "gm-card-editor-input",
-      attr: { rows: "1", "aria-label": t("编辑小记", "Edit memo") },
+      attr: { rows: "1" },
     });
     const backdrop = inputWrap.createDiv({
       cls: "gm-editor-backdrop",
@@ -3184,7 +3184,7 @@ class MemoQuickCaptureModal extends Modal {
     const wrap = this.contentEl.createDiv({ cls: "gm-quick-editor gm-editor-wrap" });
     this.input = wrap.createEl("textarea", {
       cls: "gm-quick-input gm-capture-input",
-      attr: { rows: "1", placeholder: t("记点什么…", "Jot something…"), "aria-label": t("小记内容", "Memo content") },
+      attr: { rows: "1", placeholder: t("记点什么…", "Jot something…") },
     });
     this.backdrop = wrap.createDiv({ cls: "gm-editor-backdrop", attr: { "aria-hidden": "true" } });
 
@@ -3937,123 +3937,8 @@ class MemosSettingTab extends PluginSettingTab {
     this.plugin = plugin;
   }
 
-  display() {
-    const { containerEl } = this;
-    containerEl.empty();
-    containerEl.createEl("h2", { text: "Jot Memos" });
-
-    new Setting(containerEl)
-      .setName(t("界面语言", "Interface language"))
-      .setDesc(t("默认跟随 Obsidian。", "Defaults to Obsidian's language."))
-      .addDropdown((dropdown) => {
-        dropdown.addOption("auto", t("自动（跟随 Obsidian）", "Auto (follow Obsidian)"));
-        dropdown.addOption("zh", "简体中文");
-        dropdown.addOption("en", "English");
-        dropdown.setValue(this.plugin.settings.language || "auto");
-        dropdown.onChange(async (value) => {
-          this.plugin.settings.language = ["auto", "zh", "en"].includes(value) ? value : "auto";
-          await this.plugin.saveSettings();
-          applyUiLanguage(this.plugin.settings.language);
-          this.display();
-          this.plugin.refreshCommandLabels();
-          await this.plugin.rebuildOpenViews();
-        });
-      });
-
-    containerEl.createEl("h3", {
-      text: t("常规", "General"),
-      cls: "gm-settings-heading",
-    });
-
-    new Setting(containerEl)
-      .setName(t("小记文件夹", "Memo folder"))
-      .setDesc(t("点击选择文件夹；修改后旧小记不自动迁移。", "Click to choose a folder. Existing memos are not moved."))
-      .addText((text) => {
-        text
-          .setPlaceholder(t("点击选择文件夹", "Click to choose a folder"))
-          .setValue(this.plugin.settings.memoFolder);
-        const inputEl = text.inputEl;
-        inputEl.readOnly = true;
-        inputEl.addClass("gm-folder-input");
-        const suggest = new FolderSuggest(this.app, inputEl, async (path) => {
-          this.plugin.settings.memoFolder = path || "小记";
-          this.plugin._folderConfigured = true;
-          await this.plugin.saveSettings();
-          if (this.plugin.memosView) this.plugin.memosView.refresh();
-        });
-        const openSuggest = () => {
-          try {
-            if (typeof suggest.showSuggestions === "function") suggest.showSuggestions();
-          } catch (e) {
-            /* 忽略 */
-          }
-        };
-        inputEl.addEventListener("focus", openSuggest);
-        inputEl.addEventListener("click", () => {
-          try {
-            inputEl.focus();
-          } catch (e) {
-            /* 忽略 */
-          }
-          openSuggest();
-        });
-        inputEl.addEventListener("keydown", (evt) => {
-          if (evt.key === "Enter" || evt.key === "ArrowDown") {
-            evt.preventDefault();
-            openSuggest();
-          }
-        });
-      });
-
-    new Setting(containerEl)
-      .setName(t("默认展示方式", "Default card display"))
-      .setDesc(t("打开小记时，卡片默认收起或展开全文。", "Whether cards start collapsed or expanded."))
-      .addDropdown((dropdown) => {
-        dropdown.addOption("collapse", t("默认收起", "Collapsed by default"));
-        dropdown.addOption("full", t("默认全文", "Full text by default"));
-        dropdown.setValue(this.plugin.settings.defaultFullText ? "full" : "collapse");
-        dropdown.onChange(async (value) => {
-          const on = value === "full";
-          this.plugin.settings.defaultFullText = on;
-          if (this.plugin.memosView && typeof this.plugin.memosView.setDefaultFullText === "function") {
-            await this.plugin.memosView.setDefaultFullText(on);
-          } else {
-            await this.plugin.saveSettings();
-          }
-        });
-      });
-
-    new Setting(containerEl)
-      .setName(t("默认分享模板", "Default share template"))
-      .setDesc(t("分享时默认使用的样式。", "Default style when sharing."))
-      .addDropdown((dropdown) => {
-        for (const tpl of SHARE_TEMPLATES) {
-          dropdown.addOption(tpl.id, shareTemplateName(tpl));
-        }
-        dropdown.setValue(this.plugin.settings.shareTemplate || "paper");
-        dropdown.onChange(async (value) => {
-          this.plugin.settings.shareTemplate = SHARE_TEMPLATES.some((tpl) => tpl.id === value)
-            ? value
-            : DEFAULT_SETTINGS.shareTemplate;
-          await this.plugin.saveSettings();
-        });
-      });
-
-    containerEl.createEl("h3", {
-      text: t("快捷键", "Shortcuts"),
-      cls: "gm-settings-heading",
-    });
-    const shortcutsEl = containerEl.createDiv({ cls: "gm-settings-shortcuts" });
-    renderShortcutGroups(shortcutsEl, this.plugin.getShortcutGroups());
-
-    new Setting(containerEl)
-      .setName(t("修改快捷键", "Change shortcuts"))
-      .setDesc(t("在 Obsidian 快捷键设置里修改。", "Edit them in Obsidian's Hotkeys settings."))
-      .addButton((btn) => {
-        btn.setButtonText(t("修改快捷键", "Change shortcuts"));
-        btn.onClick(() => this.plugin.openHotkeySettings());
-      });
-
+  /* 声明式分组（Obsidian 1.13+）：常规块无小标题，支持块带轻量小标题。 */
+  getSettingDefinitions() {
     const openExternal = (url) => {
       try {
         window.open(url, "_blank", "noopener,noreferrer");
@@ -4062,21 +3947,170 @@ class MemosSettingTab extends PluginSettingTab {
       }
     };
 
-    new Setting(containerEl)
-      .setName(t("问题反馈", "Feedback"))
-      .setDesc(t("遇到问题或有优化建议，请在 GitHub 提交 Issue。", "Found a bug or have a suggestion? Open an issue on GitHub."))
-      .addButton((btn) => {
-        btn.setButtonText(t("提交反馈", "Submit feedback"));
-        btn.onClick(() => openExternal(`${REPO_URL}/issues`));
-      });
+    return [
+      {
+        type: "group",
+        cls: "gm-settings-group",
+        items: [
+          {
+            name: t("界面语言", "Interface language"),
+            desc: t("默认跟随 Obsidian。", "Defaults to Obsidian's language."),
+            render: (setting) => {
+              setting.addDropdown((dropdown) => {
+                dropdown.addOption("auto", t("自动（跟随 Obsidian）", "Auto (follow Obsidian)"));
+                dropdown.addOption("zh", "简体中文");
+                dropdown.addOption("en", "English");
+                dropdown.setValue(this.plugin.settings.language || "auto");
+                dropdown.onChange(async (value) => {
+                  this.plugin.settings.language = ["auto", "zh", "en"].includes(value) ? value : "auto";
+                  await this.plugin.saveSettings();
+                  applyUiLanguage(this.plugin.settings.language);
+                  if (typeof this.update === "function") this.update();
+                  else this.display();
+                  this.plugin.refreshCommandLabels();
+                  await this.plugin.rebuildOpenViews();
+                });
+              });
+            },
+          },
+          {
+            name: t("小记文件夹", "Memo folder"),
+            desc: t("点击选择文件夹；修改后旧小记不自动迁移。", "Click to choose a folder. Existing memos are not moved."),
+            render: (setting) => {
+              setting.addText((text) => {
+                text
+                  .setPlaceholder(t("点击选择文件夹", "Click to choose a folder"))
+                  .setValue(this.plugin.settings.memoFolder);
+                const inputEl = text.inputEl;
+                inputEl.readOnly = true;
+                inputEl.addClass("gm-folder-input");
+                const suggest = new FolderSuggest(this.app, inputEl, async (path) => {
+                  this.plugin.settings.memoFolder = path || "小记";
+                  this.plugin._folderConfigured = true;
+                  await this.plugin.saveSettings();
+                  if (this.plugin.memosView) this.plugin.memosView.refresh();
+                });
+                const openSuggest = () => {
+                  try {
+                    if (typeof suggest.showSuggestions === "function") suggest.showSuggestions();
+                  } catch (e) {
+                    /* 忽略 */
+                  }
+                };
+                inputEl.addEventListener("focus", openSuggest);
+                inputEl.addEventListener("click", () => {
+                  try {
+                    inputEl.focus();
+                  } catch (e) {
+                    /* 忽略 */
+                  }
+                  openSuggest();
+                });
+                inputEl.addEventListener("keydown", (evt) => {
+                  if (evt.key === "Enter" || evt.key === "ArrowDown") {
+                    evt.preventDefault();
+                    openSuggest();
+                  }
+                });
+              });
+            },
+          },
+          {
+            name: t("默认展示方式", "Default card display"),
+            desc: t("打开小记时，卡片默认收起或展开全文。", "Whether cards start collapsed or expanded."),
+            render: (setting) => {
+              setting.addDropdown((dropdown) => {
+                dropdown.addOption("collapse", t("默认收起", "Collapsed by default"));
+                dropdown.addOption("full", t("默认全文", "Full text by default"));
+                dropdown.setValue(this.plugin.settings.defaultFullText ? "full" : "collapse");
+                dropdown.onChange(async (value) => {
+                  const on = value === "full";
+                  this.plugin.settings.defaultFullText = on;
+                  if (this.plugin.memosView && typeof this.plugin.memosView.setDefaultFullText === "function") {
+                    await this.plugin.memosView.setDefaultFullText(on);
+                  } else {
+                    await this.plugin.saveSettings();
+                  }
+                });
+              });
+            },
+          },
+          {
+            name: t("默认分享模板", "Default share template"),
+            desc: t("分享时默认使用的样式。", "Default style when sharing."),
+            render: (setting) => {
+              setting.addDropdown((dropdown) => {
+                for (const tpl of SHARE_TEMPLATES) {
+                  dropdown.addOption(tpl.id, shareTemplateName(tpl));
+                }
+                dropdown.setValue(this.plugin.settings.shareTemplate || "paper");
+                dropdown.onChange(async (value) => {
+                  this.plugin.settings.shareTemplate = SHARE_TEMPLATES.some((tpl) => tpl.id === value)
+                    ? value
+                    : DEFAULT_SETTINGS.shareTemplate;
+                  await this.plugin.saveSettings();
+                });
+              });
+            },
+          },
+          {
+            name: t("快捷键", "Shortcuts"),
+            desc: t("查看当前快捷键，或前往 Obsidian 快捷键设置修改。", "View current shortcuts, or change them in Obsidian's Hotkeys settings."),
+            render: (setting) => {
+              setting.addButton((btn) => {
+                btn.setButtonText(t("查看快捷键", "View shortcuts"));
+                btn.onClick(() => new MemoShortcutsModal(this.app, this.plugin).open());
+              });
+            },
+          },
+        ],
+      },
+      {
+        type: "group",
+        heading: t("支持", "Support"),
+        cls: "gm-settings-group",
+        items: [
+          {
+            name: t("问题反馈", "Feedback"),
+            desc: t("遇到问题或有优化建议，请在 GitHub 提交 Issue。", "Found a bug or have a suggestion? Open an issue on GitHub."),
+            render: (setting) => {
+              setting.addButton((btn) => {
+                btn.setButtonText(t("提交反馈", "Submit feedback"));
+                btn.onClick(() => openExternal(`${REPO_URL}/issues`));
+              });
+            },
+          },
+          {
+            name: t("关于", "About"),
+            desc: `v${this.plugin.manifest.version} · rockdork`,
+            render: (setting) => {
+              setting.addButton((btn) => {
+                btn.setButtonText(t("GitHub 仓库", "GitHub repository"));
+                btn.onClick(() => openExternal(REPO_URL));
+              });
+            },
+          },
+        ],
+      },
+    ];
+  }
 
-    new Setting(containerEl)
-      .setName(t("关于", "About"))
-      .setDesc(`v${this.plugin.manifest.version} · rockdork`)
-      .addButton((btn) => {
-        btn.setButtonText(t("GitHub 仓库", "GitHub repository"));
-        btn.onClick(() => openExternal(REPO_URL));
-      });
+  /* 旧版 Obsidian 不支持 getSettingDefinitions 时，用经典 Setting 渲染同一份设置。 */
+  display() {
+    const { containerEl } = this;
+    containerEl.empty();
+    const flat = [];
+    for (const groupDef of this.getSettingDefinitions()) {
+      if (groupDef.type === "group" || groupDef.type === "list") {
+        for (const item of groupDef.items || []) flat.push(item);
+      } else {
+        flat.push(groupDef);
+      }
+    }
+    for (const def of flat) {
+      const setting = new Setting(containerEl).setName(def.name).setDesc(def.desc);
+      if (def.render) def.render(setting);
+    }
   }
 }
 
