@@ -6,7 +6,7 @@ Jot Memos is a flomo-style inspiration inbox that lives in Obsidian's right side
 
 **Keywords:** Obsidian quick capture · inspiration memos · idea inbox · flomo alternative · scratchpad notes · right sidebar notes · #tags · share as image
 
-![Jot Memos right sidebar with capture box, tag filters, and memo cards](assets/jot-memos-panel.png)
+![Jot Memos right sidebar with capture box, tag filters, and memo cards](assets/jot-memos-sidebar.png)
 
 *Right-sidebar memo panel: always-ready capture box, tag filters, pin, archive, search, and inline editing.*
 
@@ -65,7 +65,7 @@ Jot Memos 是住在 Obsidian 右侧栏里的 flomo 式灵感收件箱：按一�
 
 **关键词**：Obsidian 快速记录 · 灵感笔记 · 随手记 · flomo 替代 · 便签插件 · 想法收集箱 · 右侧栏笔记 · #标签 · 分享为图片
 
-![Jot Memos 右侧栏：快速输入区、标签筛选与小记卡片](assets/jot-memos-panel.png)
+![Jot Memos 右侧栏：快速输入区、标签筛选与小记卡片](assets/jot-memos-sidebar.png)
 
 *右侧栏小记面板：顶部随时输入，下方按标签筛选，支持置顶、归档、搜索和原位编辑。*
 
