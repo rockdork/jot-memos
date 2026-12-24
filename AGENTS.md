@@ -2,7 +2,7 @@
 
 # AGENTS.md · jot-memos（Jot Memos）
 
-> Obsidian 全局灵感小记插件。产品规格见 [docs/PRD.md](docs/PRD.md)，使用说明见 [README.zh.md](README.zh.md)。
+> Obsidian 全局灵感小记插件。产品规格见 [docs/PRD.md](docs/PRD.md)，使用说明见 [README.md](README.md)。
 
 ## 约束
 
